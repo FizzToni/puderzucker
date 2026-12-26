@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puderzucker: ein Kunstwerk</title>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,800;1,6..96,400&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1c0c17}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;cursor:crosshair}
+canvas:focus-visible{outline:2px solid #f4a6bb;outline-offset:-4px}
+#hinweis{position:fixed;left:0;right:0;bottom:4vh;text-align:center;color:#fffaf4;font:italic 1.05rem "Bodoni Moda",serif;opacity:.65;pointer-events:none;transition:opacity 1.5s}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Puderzucker. Ein bewegtes Bild aus Zuckerstaub. Leertaste zeigt das nächste Bild."></canvas>
+<div id="hinweis">wischen verweht, tippen verwandelt</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),R=Math.random,TAU=Math.PI*2;
+const ruhig=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let W,H,S,N,P=[],bild=0,seit=0,jetzt=0,maus={x:-1e4,y:-1e4},blick={x:0,y:0};
+
+/* Punkte aus einer Zeichnung ziehen: helle Stellen bekommen mehr Zucker */
+function ausZeichnung(zeichne){
+  const o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d',{willReadFrequently:true});
+  c.fillStyle=c.strokeStyle='#fff';zeichne(c);
+  const d=c.getImageData(0,0,W,H).data,pts=[],summe=[];let s=0;
+  for(let y=0;y<H;y+=2)for(let X=0;X<W;X+=2){const a=d[(y*W+X)*4+3];if(a>8){s+=a;pts.push([X,y]);summe.push(s)}}
+  return Array.from({length:N},(_,i)=>{const z=(i+R())/N*s;let l=0,h=summe.length-1;while(l<h){const m=l+h>>1;summe[m]<z?l=m+1:h=m}return[pts[l][0]+R()*2,pts[l][1]+R()*2]});
+}
+const mische=a=>{for(let i=a.length-1;i>0;i--){const j=R()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const fest=z=>{const p=mische(ausZeichnung(z));return i=>p[i]};
+
+function wort(c){
+  const zwei=W<700,w=zwei?['Puder','zucker']:['Puderzucker'];let s=200;c.font=`800 ${s}px "Bodoni Moda",serif`;
+  s=Math.min(s*W*.9/Math.max(...w.map(t=>c.measureText(t).width)),H*.32);
+  c.font=`800 ${s}px "Bodoni Moda",serif`;c.textAlign='center';c.textBaseline='middle';
+  w.forEach((t,i)=>c.fillText(t,W/2,H/2+(i-(w.length-1)/2)*s*1.05));
+}
+function gugelhupf(c){
+  c.translate(W/2,H/2+S*.04);c.scale(S,S);
+  const form=()=>{c.beginPath();c.moveTo(-.4,.24);c.bezierCurveTo(-.4,-.12,-.26,-.27,-.11,-.27);c.quadraticCurveTo(0,-.2,.11,-.27);c.bezierCurveTo(.26,-.27,.4,-.12,.4,.24);c.quadraticCurveTo(0,.37,-.4,.24)};
+  form();c.globalAlpha=.07;c.fill();c.globalAlpha=.6;c.lineWidth=.006;c.stroke();
+  c.save();form();c.clip();
+  c.lineWidth=.014;for(let i=-4;i<=4;i++){c.globalAlpha=.3;c.beginPath();c.moveTo(i*.028,-.25);c.quadraticCurveTo(i*.1,-.08,i*.098,.34);c.stroke()}
+  /* Zuckerhaube */
+  c.globalAlpha=.95;c.beginPath();c.moveTo(-.45,-.4);c.lineTo(.45,-.4);c.lineTo(.45,-.07);
+  for(let i=8;i>=-8;i--)c.quadraticCurveTo(i*.052+.026,-.07+(i&1?.09:-.04),i*.052,-.1);
+  c.lineTo(-.45,-.07);c.fill();c.restore();
+  c.globalCompositeOperation='destination-out';c.globalAlpha=1;c.beginPath();c.ellipse(0,-.245,.095,.028,0,0,TAU);c.fill();
+  c.globalCompositeOperation='source-over';c.lineWidth=.008;c.globalAlpha=.8;c.stroke();
+  c.beginPath();c.ellipse(0,.33,.5,.045,0,0,Math.PI);c.globalAlpha=.4;c.stroke();
+}
+/* Jedes Bild liefert pro Korn ein Ziel, manche bewegen sich */
+let bilder=[],sternInfo=[],alt={x:-1e4,y:-1e4};
+function baue(){
+  const d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth|0;H=cv.clientHeight|0;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
+  S=Math.min(W,H*1.15);N=W<700?5500:9000;
+  const za=Array.from({length:N},()=>[R(),R(),R()]);
+  const gauss=()=>Math.sqrt(-2*Math.log(R()+1e-9))*Math.cos(TAU*R());
+  const haufen=Array.from({length:70},()=>({u:.12+R()*.85,arm:R()<.5?0:1}));
+  const armW=(u,arm)=>arm*Math.PI+Math.log(u+.09)*3.6;
+  const sterne=Array.from({length:N},(_,i)=>{const art=R();let u,w,g=.8+R()*R()*1.4,f=0,hell=.35+R()*.45;
+    if(art<.2){u=Math.abs(gauss())*.075;w=R()*TAU;f=R()<.6?2:0;hell=.6+R()*.4}                         /* Kern */
+    else if(art<.66){const arm=R()<.5?0:1;u=.07+Math.pow(R(),1.25)*.93;w=armW(u,arm)+gauss()*(.2+.06/(u+.1))}   /* Hauptarme */
+    else if(art<.74){const h=haufen[R()*haufen.length|0];u=h.u+gauss()*.016;w=armW(h.u,h.arm)+gauss()*.05/(h.u+.2);f=R()<.7?1:0;hell=.6+R()*.4;g+=.3}  /* Sternentstehung */
+    else if(art<.88){u=.15+Math.pow(R(),1.3)*.75;w=armW(u,R()<.5?.5:1.5)+gauss()*.28;hell=.25+R()*.25;g*=.7}     /* Nebenarme */
+    else if(art<.985){u=Math.pow(R(),.9)*1.05;w=R()*TAU;hell=.12+R()*.22;g*=.6}                       /* Scheibe und Halo */
+    else{u=R()*1.15;w=R()*TAU;g=2.2+R();hell=1}
+    return{u:Math.abs(u),w,g,f,hell}});
+  const galaxie=(i,t)=>{const q=sterne[i],r=q.u*S*.56,w=q.w-t*.11,   /* starr gedreht, sonst wickeln sich die Arme auf */
+    a=Math.cos(w)*r,b=Math.sin(w)*r*.5,c=.94,d=-.34;
+    return[W/2+a*c-b*d,H/2+a*d+b*c]};
+  const duenen=(i,t)=>{const[a,b,c]=za[i],z=i%11,u=(a+t*.008*(1+z*.25))%1;
+    const y=H*(.3+z*.062)+Math.sin(u*7+z*1.7+t*.35)*H*.045+Math.sin(u*17-z+t*.2)*H*.012;
+    return[u*(W+40)-20,y+b*b*b*H*.05]};
+  const auge=(i,t)=>{const[a,b,c]=za[i],A=S*.46,B=S*.23,z=(t%6),lid=z>5.7?Math.abs(z-5.85)/.15:1;
+    const k=i%10;let px,py;
+    if(k<3){const u=a*2-1,o=k<2?-1:1;px=u*A;py=o*(1-u*u)*B*lid+(b-.5)*b*S*.03}
+    else if(k<4){const u=a*2-1,l=b*b*S*.09;px=u*A*(1+l/S*.6);py=-(1-u*u)*B*lid-l-S*.012}
+    else{const w=a*TAU,r=S*(.065+Math.pow(b,.7)*.13)*(k==9?.0:1),kx=blick.x*S*.09,ky=blick.y*S*.04;
+      px=kx+Math.cos(w)*r;py=ky+Math.sin(w)*r;
+      if(k==9){px=kx-S*.055+Math.cos(w)*b*S*.028;py=ky-S*.06+Math.sin(w)*b*S*.028}
+      const u=Math.max(-1,Math.min(1,px/A)),g=(1-u*u)*B*lid;py=Math.max(-g,Math.min(g,py))}
+    return[W/2+px,H/2+py]};
+  const linien=[];
+  for(let a=0;a<6;a++){const w=a*TAU/6,c=Math.cos(w),n=Math.sin(w);linien.push([0,0,c,n]);
+    for(const[pos,l]of[[.42,.36],[.7,.24]])for(const v of[-1,1])linien.push([c*pos,n*pos,c*pos+Math.cos(w+v*TAU/6)*l,n*pos+Math.sin(w+v*TAU/6)*l])}
+  const lang=linien.map(l=>Math.hypot(l[2]-l[0],l[3]-l[1])),summe=lang.reduce((a,b)=>a+b);
+  const anz=W<700?30:60,je=Math.floor(N/anz);
+  const form=Array.from({length:je},(_,j)=>{let z=j/je*summe,k=0;while(z>lang[k])z-=lang[k++];const l=linien[k],u=z/lang[k];return[l[0]+(l[2]-l[0])*u,l[1]+(l[3]-l[1])*u]});
+  const spalten=Math.ceil(Math.sqrt(anz*W/H)),zeilen=Math.ceil(anz/spalten);
+  const flocken=mische(Array.from({length:spalten*zeilen},(_,i)=>i)).slice(0,anz).map(z=>{const g=R();return{
+    x:(z%spalten+.15+R()*.7)*W/spalten,y:((z/spalten|0)+R()*.8)*(H+100)/zeilen,r:(W<700?13:16)+g*g*21,v:16+g*30,p:R()*TAU,d:(R()-.5)*.7}});
+  const schnee=(i,t)=>{const fl=flocken[i%anz],[a,b]=form[(i/anz|0)%je],w=fl.p+t*fl.d,c=Math.cos(w),n=Math.sin(w);
+    const y=(fl.y+t*fl.v)%(H+100)-50;
+    return[fl.x+Math.sin(t*.6+fl.p)*18+(a*c-b*n)*fl.r,y+(a*n+b*c)*fl.r]};
+  bilder=[fest(wort),galaxie,fest(gugelhupf),duenen,auge,schnee];
+  sternInfo=sterne;
+  const vorher=P;
+  P=Array.from({length:N},(_,i)=>vorher[i]||{x:R()*W,y:ruhig?R()*H:-R()*H,vx:0,vy:0,r:.7+R()*R()*1.9,k:.005+R()*.016,f:i%17==0?1:i%23==0?2:0,p:R()*TAU,m:.25+R()*R()*1.5,e:0});
+}
+function weiter(){
+  bild=(bild+1)%bilder.length;seit=jetzt;
+  if(!ruhig)for(const p of P){const dx=p.x-W/2,dy=p.y-H/2,d=Math.hypot(dx,dy)||1,s=2+R()*7;p.e=0;p.vx+=(dx/d-dy/d*1.3)*s;p.vy+=(dy/d+dx/d*1.3)*s}
+}
+const farben=['#fffaf4','#f4a6bb','#f7c27e'];
+function lauf(ms){
+  jetzt=ms/1000;
+  if(!ruhig&&jetzt-seit>11)weiter();
+  x.globalAlpha=1;x.fillStyle=ruhig?'#1c0c17':'rgba(28,12,23,.34)';x.fillRect(0,0,W,H);
+  const zx=maus.x<-999?Math.sin(jetzt*.6):Math.max(-1,Math.min(1,(maus.x-W/2)/(W*.3))),zy=maus.x<-999?Math.sin(jetzt*.43)*.6:Math.max(-1,Math.min(1,(maus.y-H/2)/(H*.3)));
+  blick.x+=(zx-blick.x)*.08;blick.y+=(zy-blick.y)*.08;
+  const f=bilder[bild],t=ruhig?0:jetzt,gal=bild===1,schneit=bild===5;
+  const da=maus.x>-999,war=alt.x>-999;
+  let wx=da&&war?maus.x-alt.x:0,wy=da&&war?maus.y-alt.y:0;alt={x:maus.x,y:maus.y};
+  const tempo=Math.hypot(wx,wy);if(tempo>30){wx*=30/tempo;wy*=30/tempo}
+  const RAD=Math.min(120,S*.2),staerke=bild===4?.5:1;
+  for(let g=0;g<3;g++){x.fillStyle=farben[g];
+    for(let i=0;i<N;i++){const p=P[i],q=gal?sternInfo[i]:null;if((q?q.f:p.f)!==g)continue;
+      const[tx,ty]=f(i,t);
+      if(ruhig){p.x=tx;p.y=ty}else{
+        if(schneit&&ty<20&&p.y>H-90){p.x=tx;p.y=ty;p.vx=p.vy=0}
+        if(da&&tempo>.2){
+          /* Abstand zur ganzen Strecke seit dem letzten Bild, damit schnelle Striche keine Lücken lassen */
+          const sx=maus.x-(war?wx:0),sy=maus.y-(war?wy:0),lq=wx*wx+wy*wy;
+          const h=Math.max(0,Math.min(1,((p.x-sx)*wx+(p.y-sy)*wy)/lq));
+          const dx=p.x-sx-wx*h,dy=p.y-sy-wy*h,d2=dx*dx+dy*dy;
+          if(d2<RAD*RAD){const d=Math.sqrt(d2)||1,nah=(1-d/RAD)*staerke,zieh=Math.min(.6,nah*(.25+p.m*.3));
+            p.vx+=(wx*.45*p.m-p.vx)*zieh+(dx/d*.5+(R()-.5))*nah*.7;
+            p.vy+=(wy*.45*p.m-p.vy)*zieh+(dy/d*.5+(R()-.5))*nah*.7;
+            p.e=Math.min(1,p.e+nah*.5)}}
+        const e=p.e,frei=e>.01,zug=(schneit?p.k+.03:p.k)*Math.pow(1-e,4)+.00006,reib=(schneit?.82:.86)+(schneit?.14:.1)*Math.sqrt(e);
+        if(frei){p.vx+=Math.sin(p.y*.018+jetzt*1.3+p.p)*.03*e;p.vy+=Math.cos(p.x*.016-jetzt*1.1+p.p)*.03*e-.005*e;p.e*=.99}
+        p.vx+=(tx-p.x)*zug;p.vy+=(ty-p.y)*zug;p.vx*=reib;p.vy*=reib;
+        if(frei){const v=Math.hypot(p.vx,p.vy),max=2+p.m*2.5;if(v>max){p.vx*=max/v;p.vy*=max/v}}
+        p.x+=p.vx;p.y+=p.vy}
+      const funkel=.85+.15*Math.sin(jetzt*2+p.p);
+      x.globalAlpha=q?q.hell*funkel:.7+.3*Math.sin(jetzt*2+p.p);
+      const gr=q?q.g:schneit?.8+p.r*.45:p.r;let ox=p.x,oy=p.y,gg=gr;
+      const an=ruhig?0:Math.min(1,Math.max(0,(jetzt-seit-.8)/1.5))*(1-p.e);
+      if(bild===0&&an&&i%20===0){ /* Titel: ein wenig Zucker löst sich und fällt */
+        const u=(p.p/TAU+jetzt*(.13+p.m*.04))%1,a=x.globalAlpha;
+        x.globalAlpha=a*(1-u)*an;x.fillRect(p.x+Math.sin(u*5+p.p)*4*u,p.y+u*u*S*.2,p.r*.85,p.r*.85);x.globalAlpha=a}
+      else if(bild===2&&an){
+        if(i%90===0&&ty<H/2-S*.04){ /* wenig Zucker von oben */
+          const u=(p.p/TAU+jetzt*.22)%1;
+          const a=x.globalAlpha; /* eigenes Korn, fällt von Anfang an nur nach unten */
+          x.globalAlpha=a*Math.min(1,u*2.5,(1-u)*5)*an;x.fillRect(p.x+Math.sin(u*7+p.p)*6*(1-u),p.y-(1-u)*S*.22,p.r,p.r);x.globalAlpha=a}
+        else if(i%110===1){ /* einzelne Körner rieseln überall über den Kuchen, auch vorne */
+          /* jedes Korn beginnt woanders und taucht langsam aus der Haube auf */
+          const u=(p.p/TAU+jetzt*(.08+p.m*.022))%1,z=(p.p*7.31)%1,v0=.04+z*.46,v=v0+(1-v0)*Math.pow(u,1.8),w=1-v,seite=(p.p*5.93)%1*2-1; /* -1 linker Rand, 0 vorne Mitte, 1 rechter Rand */
+          const bx=w*w*w*.11+3*w*w*v*.26+3*w*v*v*.4+v*v*v*.4,by=-.27*w*w*w-.81*w*w*v-.36*w*v*v+.24*v*v*v;
+          const a=x.globalAlpha;
+          const ein=Math.min(1,u/.45),aus=Math.min(1,(1-u)/.25),gr2=(p.r+.4)*(.45+.55*ein);
+          x.globalAlpha=a*ein*ein*(3-2*ein)*aus*an;
+          x.fillRect(W/2+seite*(bx-.006)*S,H/2+S*.04+(by+(1-seite*seite)*.065*v*v)*S,gr2+.5,gr2+.5);x.globalAlpha=a}}
+      x.fillRect(ox,oy,gg,gg)}}
+  if(gal){const k=x.createRadialGradient(W/2,H/2,0,W/2,H/2,S*.13);k.addColorStop(0,'rgba(255,226,190,.16)');k.addColorStop(1,'rgba(255,226,190,0)');x.globalAlpha=1;x.fillStyle=k;x.fillRect(W/2-S*.13,H/2-S*.13,S*.26,S*.26)}
+  requestAnimationFrame(lauf);
+}
+const ort=e=>maus={x:e.clientX,y:e.clientY},weg=()=>maus={x:-1e4,y:-1e4};
+let ab=null;
+cv.onpointerdown=e=>{ort(e);ab={x:e.clientX,y:e.clientY,t:e.timeStamp}};
+cv.onpointermove=ort;
+cv.onpointerup=e=>{if(ab&&e.timeStamp-ab.t<400&&Math.hypot(e.clientX-ab.x,e.clientY-ab.y)<12){weiter();document.getElementById('hinweis').style.opacity=0}ab=null;if(e.pointerType!=='mouse')weg()};
+cv.onpointerleave=cv.onpointercancel=weg;
+addEventListener('keydown',e=>{if([' ','Enter','ArrowRight'].includes(e.key)){e.preventDefault();weiter()}});
+let los=false,tm;
+function start(){if(los)return;los=true;baue();requestAnimationFrame(t=>{seit=t/1000;lauf(t)})}
+document.fonts.load('800 100px "Bodoni Moda"').then(start,start);setTimeout(start,1500);
+addEventListener('resize',()=>{clearTimeout(tm);tm=setTimeout(()=>los&&baue(),250)});
+</script>
+</body>
+</html>
